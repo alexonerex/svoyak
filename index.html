@@ -42,7 +42,11 @@ button.sm{font-size:.85rem;padding:8px 12px}
 #fs:focus-visible+span{outline:3px solid #fff}
 #app{padding-bottom:70px}
 #editor:not(:empty){position:relative;z-index:1;max-width:760px;margin:0 auto;padding-bottom:80px}
-#editor input:not([type=file]),#editor select{width:100%;margin:4px 0;background:var(--snow);color:var(--ink)}
+#editor input:not([type=file]):not([type=checkbox]),#editor select{width:100%;margin:4px 0;background:var(--snow);color:var(--ink)}
+fieldset{border:2px dashed var(--mand);border-radius:10px;text-align:left;margin:6px 4px}legend{color:var(--mand);font-weight:600}
+fieldset label{display:inline-block;margin:4px 10px 4px 0;cursor:pointer}
+#scores div{min-width:160px}#amt{background:var(--snow);color:var(--ink);width:220px}
+.photo{max-width:100%;max-height:55vh;border-radius:14px}.thumb{max-height:90px;border-radius:8px;vertical-align:middle;margin-right:8px}
 .qe{border-top:1px solid #ffffff33;padding:8px 0}summary{cursor:pointer}
 </style>
 </head>
@@ -76,7 +80,7 @@ const ROUNDS = [
   "Литература":[["Кто написал «Снежную королеву»?","Андерсен"],["Кто в сказке растаял, прыгнув через костёр?","Снегурочка"],["Кто написал «Ночь перед Рождеством»?","Гоголь"],["Кто написал пьесу-сказку «Двенадцать месяцев»?","Маршак"],["Как зовут скрягу из «Рождественской песни» Диккенса?","Скрудж","invert"]]}}
 ];
 const FINAL = {"Сладости":["Греческий или турецкий десерт из слоёного теста, орехов и мёда","Пахлава"],"Космос":["Самая большая планета Солнечной системы","Юпитер"],"Музыка":["Сколько струн у скрипки?","4"]};
-const MODS = {secret:"Секретный вопрос: выберите, кому его отдать",invert:"Плюс на минус: верный ответ отнимает, неверный прибавляет",swap:"Обмен счётом",steal:"Отберите баллы у соперника"};
+const MODS = {secret:"Секретный вопрос: выберите, кому его отдать",invert:"Плюс на минус: верный ответ отнимает, неверный прибавляет",swap:"Обмен счётом",steal:"Отберите баллы у соперника",venom:"Отравленный вопрос: двойные плюс и минус",appeal:"Милость ведущего",blitz:"Сама приблизительность: отвечайте, пока ведущий не скажет «стоп»"};
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -101,7 +105,7 @@ const btn = (act,text,arg='',cls='') => `<button class="${cls}" data-a="${act}" 
 // ---------- редактор вопросов (сохраняется в браузере ведущего) ----------
 const QKEY = 'svoyak_questions';
 const toDraft = () => ({
-  rounds: ROUNDS.map(r => ({base:r.base, themes:Object.entries(r.themes).map(([name,qs]) => ({name, qs:qs.map(q => [q[0], q[1], q[2] || ''])}))})),
+  rounds: ROUNDS.map(r => ({base:r.base, themes:Object.entries(r.themes).map(([name,qs]) => ({name, qs:qs.map(q => [q[0], q[1], q[2] || '', q[3] || ''])}))})),
   final: Object.entries(FINAL).map(([name,[q,a]]) => ({name,q,a}))
 });
 const unique = (obj, name, n) => {
@@ -114,7 +118,7 @@ const unique = (obj, name, n) => {
 function applyDraft(d){
   const rounds = d.rounds.map(r => { const themes = {}; r.themes.forEach((t,i) => {
     if (t.qs.length !== 5) throw new Error('в теме должно быть 5 вопросов');
-    themes[unique(themes, t.name, i+1)] = t.qs.map(q => [String(q[0]), String(q[1]), q[2] || '']); });
+    themes[unique(themes, t.name, i+1)] = t.qs.map(q => [String(q[0]), String(q[1]), q[2] || '', String(q[3] || '').startsWith('data:image/') ? q[3] : '']); });
     if (!r.themes.length) throw new Error('в раунде нет тем');
     return themes; });
   const final = {}; d.final.forEach((f,i) => final[unique(final, f.name, i+1)] = [String(f.q), String(f.a)]);
@@ -128,14 +132,15 @@ catch (e) { notice += `<div class="rev"><p class="tag">Сохранённые в
 function openEditor(){
   let d = toDraft();
   const ed = document.getElementById('editor');
-  const mods = {'':'Обычный', secret:'Секретный', invert:'Плюс на минус', swap:'Обмен счётом', steal:'Отъём баллов'};
+  const mods = {secret:'Секретный', invert:'Плюс на минус', swap:'Обмен счётом', steal:'Отъём баллов', venom:'Отравленный вопрос', appeal:'Милость ведущего', blitz:'Сама приблизительность'};
   const field = (k, v, hint) => `<input data-k="${k}" value="${esc(v)}" placeholder="${hint}" aria-label="${hint}">`;
   const b = (act, text, arg='', cls='alt') => `<button class="${cls} sm" data-e="${act}" data-v="${arg}">${text}</button>`;
   const draw = () => {
     ed.innerHTML = `<h1>Редактор вопросов</h1>` + d.rounds.map((r,ri) => `<h2>Раунд ${ri+1}</h2>` + r.themes.map((t,ti) =>
       `<details class="rev" data-id="${ri}-${ti}"><summary>${esc(t.name || 'Без названия')}</summary>${field(`n-${ri}-${ti}`, t.name, 'Название темы')}
       ${t.qs.map((q,qi) => `<div class="qe"><b class="tag">${r.base*(qi+1)}</b>${field(`q-${ri}-${ti}-${qi}-0`, q[0], 'Вопрос')}${field(`q-${ri}-${ti}-${qi}-1`, q[1], 'Ответ')}
-      <select data-k="q-${ri}-${ti}-${qi}-2" aria-label="Модификатор">${Object.entries(mods).map(([k,v]) => `<option value="${k}" ${q[2]===k?'selected':''}>${v}</option>`).join('')}</select></div>`).join('')}
+      <div>${q[3] ? `<img class="thumb" src="${esc(q[3])}" alt="">${b('delimg','Убрать фото',`${ri}-${ti}-${qi}`,'no')}` : ''}<label class="tag">📷 Фото вместо вопроса: <input type="file" accept="image/*" data-img="${ri}-${ti}-${qi}"></label></div>
+      <fieldset data-m="q-${ri}-${ti}-${qi}"><legend>🎲 Модификаторы</legend>${Object.entries(mods).map(([k,v]) => `<label><input type="checkbox" value="${k}" ${String(q[2]).split(',').includes(k)?'checked':''}> ${v}</label>`).join('')}</fieldset></div>`).join('')}
       ${b('del','Удалить тему',`${ri}-${ti}`,'no')}</details>`).join('') + b('add','Добавить тему',ri)).join('') +
       `<h2>Финал</h2>` + d.final.map((f,i) => `<div class="rev">${field(`f-${i}-name`, f.name, 'Тема')}${field(`f-${i}-q`, f.q, 'Вопрос')}${field(`f-${i}-a`, f.a, 'Ответ')}${b('delf','Удалить',i,'no')}</div>`).join('') + b('addf','Добавить тему финала') +
       `<p>${b('save','Сохранить','','')}${b('cancel','Выйти без сохранения')}</p>
@@ -147,6 +152,9 @@ function openEditor(){
     if (type === 'n') d.rounds[a].themes[c].name = el.value;
     else if (type === 'q') d.rounds[a].themes[c].qs[e][f] = el.value;
     else d.final[a][c] = el.value;
+  }) || ed.querySelectorAll('[data-m]').forEach(el => {
+    const [,a,c,e] = el.dataset.m.split('-');
+    d.rounds[a].themes[c].qs[e][2] = [...el.querySelectorAll('input:checked')].map(i => i.value).join(',');
   });
   const redraw = openId => {
     const open = [...ed.querySelectorAll('details[open]')].map(x => x.dataset.id);
@@ -159,13 +167,14 @@ function openEditor(){
     const act = el.dataset.e, v = el.dataset.v; collect();
     if (act === 'add') { d.rounds[v].themes.push({name:'', qs:Array.from({length:5}, () => ['','',''])}); redraw(`${v}-${d.rounds[v].themes.length-1}`); }
     else if (act === 'del') { const [ri,ti] = v.split('-'); if (d.rounds[ri].themes.length > 1 && confirm('Удалить тему?')) { d.rounds[ri].themes.splice(ti,1); draw(); } }
+    else if (act === 'delimg') { const [ri,ti,qi] = v.split('-'); d.rounds[ri].themes[ti].qs[qi][3] = ''; redraw(); }
     else if (act === 'addf') { d.final.push({name:'',q:'',a:''}); redraw(); }
     else if (act === 'delf') { if (d.final.length > 1) { d.final.splice(v,1); redraw(); } }
     else if (act === 'save') {
-      const empty = d.rounds.some(r => r.themes.some(t => t.qs.some(q => !q[0].trim() || !q[1].trim()))) || d.final.some(f => !f.q.trim() || !f.a.trim());
+      const empty = d.rounds.some(r => r.themes.some(t => t.qs.some(q => (!q[0].trim() && !q[3]) || !q[1].trim()))) || d.final.some(f => !f.q.trim() || !f.a.trim());
       if (empty && !confirm('Есть пустые вопросы или ответы. Всё равно сохранить?')) return;
       try { applyDraft(d); localStorage.setItem(QKEY, JSON.stringify(toDraft())); exit(); alert('Вопросы сохранены'); }
-      catch (err) { alert('Не удалось сохранить: ' + err.message); }
+      catch (err) { alert(err.name === 'QuotaExceededError' ? 'Не хватает места в браузере: уберите часть фото и сохраните ещё раз.' : 'Не удалось сохранить: ' + err.message); }
     }
     else if (act === 'cancel') { if (confirm('Выйти без сохранения?')) exit(); }
     else if (act === 'default') { if (confirm('Стереть ваши правки и вернуть вопросы из файла?')) { localStorage.removeItem(QKEY); location.reload(); } }
@@ -176,6 +185,19 @@ function openEditor(){
     }
   };
   ed.onchange = async e => {
+    const at = e.target.dataset.img;
+    if (at && e.target.files[0]) {
+      try { // уменьшаем фото, чтобы оно поместилось в память браузера
+        const pic = new Image(), url = URL.createObjectURL(e.target.files[0]);
+        pic.src = url; await pic.decode();
+        const k = Math.min(1, 1000 / Math.max(pic.width, pic.height)), c = document.createElement('canvas');
+        c.width = Math.round(pic.width * k); c.height = Math.round(pic.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const [ri,ti,qi] = at.split('-'); collect(); d.rounds[ri].themes[ti].qs[qi][3] = c.toDataURL('image/jpeg', .75); redraw();
+      } catch { alert('Не получилось открыть фото. Попробуйте JPG или PNG.'); }
+      return;
+    }
     if (e.target.id !== 'imp' || !e.target.files[0]) return;
     try {
       const next = JSON.parse(await e.target.files[0].text()), before = toDraft();
@@ -226,6 +248,13 @@ function host(){
   }
   const current = () => Object.values(ROUNDS[S.round].themes)[S.q.t][S.q.i];
   const value = () => ROUNDS[S.round].base * (S.q.i+1);
+  const mods = () => String(current()[2] || '').split(',').filter(Boolean);
+  const has = m => mods().includes(m);
+  const isBonus = m => m === 'swap' || m === 'steal';
+  const onlyBonus = () => mods().length > 0 && mods().every(isBonus);
+  const stake = () => value() * (has('venom') ? 2 : 1);
+  const points = ok => stake() * (ok ? 1 : -1) * (has('invert') ? -1 : 1);
+  const bonusDone = m => { (S.q.done ||= {})[m] = true; S.q.bonusBy = null; if (onlyBonus() && mods().every(x => S.q.done[x])) close(); };
 
   function render(){
     const scores = `<div id="scores">${S.players.map(p => `<div>${esc(p.name)}<b>${p.score}</b>${btn('adj','−100',p.id+':-100','alt')}${btn('adj','+100',p.id+':100','alt')}</div>`).join('')}</div>`;
@@ -241,14 +270,20 @@ function host(){
         ${f.show ? `<h2>${esc(FINAL[left[0]][0])}</h2><details><summary>Ответ (только для ведущего)</summary><p class="tag">${esc(FINAL[left[0]][1])}</p></details>` : btn('show','Принять ставки и показать вопрос')}`;
       h += scores;
     } else if (S.q) {
-      const [text,answer,mod] = current(), w = who(S.q.only || buzz.winner);
-      h = `<section id="q"><p class="tag">${value()}${mod ? '. '+esc(MODS[mod]) : ''}</p>`;
-      if (mod === 'secret' && !S.q.only) h += S.players.map(p => btn('give',p.name,p.id)).join('');
-      else if ((mod === 'swap' || mod === 'steal') && !S.q.only) h += `<p>Кто получает бонус?</p>${S.players.map(p => btn('give',p.name,p.id)).join('')}`;
-      else if (mod === 'swap' || mod === 'steal') h += `<p>${esc(w.name)} выбирает соперника:</p>${S.players.filter(p => p !== w).map(p => btn(mod,p.name,p.id)).join('')}`;
-      else h += `<h2>${esc(text)}</h2><details><summary>Ответ (только для ведущего)</summary>${esc(answer)}</details>
-        <p>${w ? `Отвечает <b class="tag">${esc(w.name)}</b>` : buzz.open ? 'Кнопки открыты' : btn('open','Открыть кнопки')}</p>
-        ${w ? btn('yes','Верно') + btn('no','Неверно','','no') : ''}`;
+      const [text,answer] = current(), m = mods(), todo = m.find(x => isBonus(x) && !S.q.done?.[x]), w = who(S.q.only || buzz.winner);
+      const pick = (act, list) => list.map(p => btn(act,p.name,p.id)).join('');
+      h = `<section id="q"><p class="tag">${value()}${m.map(x => '<br>' + esc(MODS[x] || x)).join('')}</p>`;
+      if (todo) {
+        const by = who(S.q.bonusBy);
+        h += `<h2>${esc(MODS[todo])}</h2>` + (by ? `<p>${esc(by.name)} выбирает соперника:</p>${pick(todo, S.players.filter(p => p !== by))}` : `<p>Кто получает бонус?</p>${pick('bonus', S.players)}`);
+      } else if (has('secret') && !S.q.only) h += `<p>Кому отдать вопрос?</p>${pick('give', S.players)}`;
+      else {
+        h += `${current()[3] ? `<img class="photo" src="${esc(current()[3])}" alt="Фото-вопрос">` : ''}<h2>${esc(text)}</h2><details><summary>Ответ (только для ведущего)</summary>${esc(answer)}</details>
+          <p>${w ? `Отвечает <b class="tag">${esc(w.name)}</b>` : buzz.open ? 'Кнопки открыты' : btn('open','Открыть кнопки')}</p>
+          ${w ? btn('yes','Верно') + btn('no', has('blitz') ? 'Стоп, неверно' : 'Неверно','','no') : ''}`;
+        if (has('appeal')) h += `<div class="rev"><p class="tag">Милость ведущего</p>` + (S.q.appealed ? `<p>${esc(S.q.appealed)}</p>` :
+          `<input id="amt" type="number" step="50" placeholder="Сколько баллов" value="${esc(S.q.amount || '')}"><p>Кому начислить: ${pick('mercy', S.players)}</p>`) + `</div>`;
+      }
       h += `<p>${btn('close','Закрыть вопрос','','alt')}</p></section>${scores}`;
     } else {
       const r = ROUNDS[S.round];
@@ -257,12 +292,12 @@ function host(){
         <p>${btn('next', S.round < ROUNDS.length-1 ? 'Следующий раунд' : 'К финалу')}</p>`;
     }
     const link = location.href.split(/[?#]/)[0] + '?room=' + S.code;
-    const bar = online ? `<div class="rev"><p>Ссылка для игроков (комната ${esc(S.code)}):</p><p class="tag" style="word-break:break-all"><a href="${esc(link)}" style="color:var(--mand)">${esc(link)}</a></p><p>${btn('copy','Скопировать ссылку','','sm')}</p></div>` : notice;
+    const bar = online && S.round < 0 ? `<div class="rev"><p>Ссылка для игроков (комната ${esc(S.code)}):</p><p class="tag" style="word-break:break-all"><a href="${esc(link)}" style="color:var(--mand)">${esc(link)}</a></p><p>${btn('copy','Скопировать ссылку','','sm')}</p></div>` : notice;
     app.innerHTML = bar + h;
   }
 
   const close = () => { S.q = null; setBuzz({open:false}); };
-  const snap = () => ({text: current()[0].slice(0,70), v: value(), inv: current()[2]==='invert', log: S.q.log || {}});
+  const snap = () => ({text: current()[0].slice(0,70) || 'Фото-вопрос', v: stake(), inv: has('invert'), log: S.q.log || {}});
   const openReview = d => { S.review = {d, sel: Object.fromEntries(S.players.map(p => [p.id, d.log[p.id]?.r || 'none']))}; };
   const reviewHTML = () => {
     const {d,sel} = S.review, opts = [['yes','Верно'],['no','Неверно'],['none','Не отвечал','alt']];
@@ -277,12 +312,15 @@ function host(){
     pick(v){ const [t,i] = v.split(':').map(Number); S.used[`${S.round}-${t}-${i}`] = 1; S.q = {t,i,log:{}}; S.last = null; setBuzz({open:false}); },
     open(){ setBuzz({...buzz, open:true}); },
     give(id){ S.q.only = id; },
-    yes(){ const w = who(S.q.only || buzz.winner), d = current()[2]==='invert' ? -value() : value(); w.score += d; (S.q.log ||= {})[w.id] = {r:'yes', d}; S.last = snap(); close(); },
-    no(){ const w = who(S.q.only || buzz.winner), d = current()[2]==='invert' ? value() : -value(); w.score += d; (S.q.log ||= {})[w.id] = {r:'no', d};
+    yes(){ const w = who(S.q.only || buzz.winner), d = points(true); w.score += d; (S.q.log ||= {})[w.id] = {r:'yes', d}; S.last = snap(); close(); },
+    no(){ const w = who(S.q.only || buzz.winner), d = points(false); w.score += d; (S.q.log ||= {})[w.id] = {r:'no', d};
       if (S.q.only) { S.last = snap(); close(); } else setBuzz({open:true, blocked:{...buzz.blocked, [w.id]:true}}); },
-    swap(id){ const a = who(S.q.only), b = who(id); [a.score,b.score] = [b.score,a.score]; close(); },
-    steal(id){ const n = value(); who(id).score -= n; who(S.q.only).score += n; close(); },
-    close(){ const m = current()[2]; if (m === 'swap' || m === 'steal') return close(); const d = snap(); close(); openReview(d); },
+    bonus(id){ S.q.bonusBy = id; },
+    swap(id){ const a = who(S.q.bonusBy), b = who(id); [a.score,b.score] = [b.score,a.score]; bonusDone('swap'); },
+    steal(id){ const n = value(); who(id).score -= n; who(S.q.bonusBy).score += n; bonusDone('steal'); },
+    mercy(id){ const n = Math.round(+S.q.amount || 0); if (!n) { alert('Впишите число баллов'); return; }
+      const p = who(id); p.score += n; S.q.appealed = `${p.name}: ${n > 0 ? '+' : ''}${n}`; },
+    close(){ if (onlyBonus()) return close(); const d = snap(); close(); openReview(d); },
     copy(){ navigator.clipboard?.writeText(location.href.split(/[?#]/)[0] + '?room=' + S.code); },
     rev(v){ const [id,val] = v.split(':'); S.review.sel[id] = val; },
     ok(){ const {d,sel} = S.review; d.log ||= {};
@@ -300,6 +338,7 @@ function host(){
     edit(){ openEditor(); return 'stop'; },
     newroom(){ if (!confirm('Удалить игроков и создать новую комнату?')) return; localStorage.removeItem('svoyak'); location.reload(); return 'stop'; }
   };
+  app.addEventListener('input', e => { if (e.target.id === 'amt' && S.q) S.q.amount = e.target.value; });
   app.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if(!b) return;
     if (A[b.dataset.a](b.dataset.v) !== 'stop') save();

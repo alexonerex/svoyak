@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Новогодний свояк</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Golos+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#10392f;--panel:#1b5143;--snow:#f4f8ff;--mand:#ff9d2e;--berry:#d7335b;--ink:#1d1408}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1d5a4a 0%,var(--bg) 55%,#0a261f 100%) fixed;color:var(--snow);min-height:100vh;position:relative;font:400 18px/1.45 'Golos Text',sans-serif;padding:16px;text-align:center}
+#app{position:relative;z-index:1}
+#app::before{content:"";display:block;height:10px;margin:-16px -16px 14px;
+ background:repeating-linear-gradient(90deg,#d7335b 0 24px,#ff9d2e 24px 48px,#f4f8ff 48px 72px,#5fc79a 72px 96px);opacity:.55}
+h1,h2,.num,#scores b{font-family:Unbounded,sans-serif}
+button,input{font:600 1rem 'Golos Text',sans-serif;border-radius:10px;border:0;padding:12px 16px;margin:4px}
+button{background:var(--mand);color:var(--ink);cursor:pointer}
+button.alt{background:var(--panel);color:var(--snow)}
+button.no{background:var(--berry);color:#fff}
+button:disabled{opacity:.3;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #fff}
+#board{display:grid;grid-template-columns:minmax(90px,1.5fr) repeat(5,1fr);gap:10px;max-width:1100px;margin:16px auto}
+#board div{display:flex;align-items:center;justify-content:center;background:var(--panel);border-radius:10px;padding:8px}
+#board .num{margin:0;padding:18px 0;font-size:clamp(.9rem,2.5vw,1.8rem)}
+#scores{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+#scores div{background:var(--panel);border-radius:14px;padding:8px 20px}
+#scores b{display:block;font-size:1.6rem}
+#scores div.turn{outline:3px solid var(--mand);box-shadow:0 0 18px #ff9d2e88}
+#q{max-width:900px;margin:30px auto}
+.rev{max-width:720px;margin:16px auto;background:var(--panel);border-radius:16px;padding:14px}
+.rev p{margin:6px 0}.rev .nm{display:inline-block;min-width:110px;text-align:left}
+button.on{outline:3px solid #fff}button.alt.on{background:var(--snow);color:var(--ink)}
+button.sm{font-size:.85rem;padding:8px 12px}
+#q h2{font-size:clamp(1.4rem,4vw,2.6rem);font-weight:600}
+.tag{color:var(--mand);font-weight:600}
+#buzz{width:min(80vw,340px);aspect-ratio:1;border-radius:50%;font:800 2.2rem Unbounded,sans-serif;background:var(--berry);color:#fff;margin-top:30px;border:10px solid var(--snow)}
+#tools{position:fixed;right:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:8px}
+#fsl{display:flex;align-items:center;gap:8px;background:var(--panel);padding:8px 12px;border-radius:10px;font-size:.85rem;cursor:pointer}
+#fs{position:absolute;opacity:0;width:1px;height:1px}
+#fs+span{width:42px;height:24px;border-radius:12px;background:#0a261f;position:relative;transition:.2s}
+#fs+span::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--snow);transition:.2s}
+#fs:checked+span{background:var(--mand)}#fs:checked+span::after{left:21px}
+#fs:focus-visible+span{outline:3px solid #fff}
+#app{padding-bottom:70px}
+#editor:not(:empty){position:relative;z-index:1;max-width:760px;margin:0 auto;padding-bottom:80px}
+#editor input:not([type=file]):not([type=checkbox]),#editor select{width:100%;margin:4px 0;background:var(--snow);color:var(--ink)}
+fieldset{border:2px dashed var(--mand);border-radius:10px;text-align:left;margin:6px 4px}legend{color:var(--mand);font-weight:600}
+fieldset label{display:inline-block;margin:4px 10px 4px 0;cursor:pointer}
+#scores div{min-width:160px}#amt{background:var(--snow);color:var(--ink);width:220px}
+.photo{max-width:100%;max-height:55vh;border-radius:14px}.thumb{max-height:90px;border-radius:8px;vertical-align:middle;margin-right:8px}
+#podium{display:flex;justify-content:center;align-items:flex-end;gap:8px;margin:30px auto;max-width:700px}
+.step{flex:1;min-width:0;overflow-wrap:anywhere}.step b,.step span{display:block;font-size:1.3rem}
+.step div{background:var(--panel);border-radius:14px 14px 0 0;border-top:6px solid var(--mand);padding-top:16px;font:600 1.3rem Unbounded,sans-serif}
+.s1 div{height:220px}.s2 div{height:160px}.s3 div{height:110px}
+.qe{border-top:1px solid #ffffff33;padding:8px 0}summary{cursor:pointer}
+</style>
+</head>
+<body>
+<main id="app">Загрузка…</main>
+<section id="editor"></section>
+<div id="tools"><label id="fsl">Весь экран <input type="checkbox" id="fs" role="switch"><span></span></label></div>
+<script type="module">
+// 1. Вставьте настройки из консоли Firebase. Пока пусто, игра идёт на одном компьютере (клавиши 1, 2, 3).
+const FIREBASE = { apiKey:"", databaseURL:"https://christmas-svoyak-default-rtdb.firebaseio.com", projectId:"christmas-svoyak" };
+
+// 2. Ваши вопросы: [вопрос, ответ, модификатор]. Модификаторы: secret, invert, swap, steal
+const ROUNDS = [
+ {base:100, themes:{
+  "Новогодний стол":[["Какой жёлто-оранжевый фрукт пахнет Новым годом?","Мандарин"],["Что кладут в бокал под бой курантов по известной традиции?","Пепел от записки с желанием"],["Главный овощ селёдки под шубой, дающий цвет","Свёкла","secret"],["Как называют заливное блюдо из мяса, застывающее в холоде?","Холодец"],["Фамилия повара, давшего имя салату","Оливье"]],
+  "Ёлки и кино":[["В какой город улетел Женя Лукашин?","Ленинград"],["Как зовут мальчика, оставшегося один дома?","Кевин"],["Кто украл Рождество у жителей Ктограда?","Гринч","steal"],["Какой фильм начинается с похода друзей в баню 31 декабря?","Ирония судьбы"],["Кто сыграл Морозко в фильме-сказке 1964 года «Морозко»?","Александр Хвыля"]],
+  "Зимние забавы":[["Из чего лепят снеговика?","Из снега"],["Как называют надувные круглые санки для катания с горки?","Тюбинг, или ватрушка"],["В какой игре на льду забивают шайбу клюшками?","Хоккей","secret"],["В каком спорте пускают камень по льду и трут перед ним щётками?","Кёрлинг"],["Как называется лыжная гонка со стрельбой?","Биатлон"]],
+  "Животные":[["Кто, по поверью, сосёт лапу в берлоге?","Медведь"],["Какая нелетающая птица живёт в Антарктиде?","Пингвин"],["Сколько горбов у верблюда-бактриана?","2"],["Какой заяц меняет на зиму серую шубку на белую?","Беляк","invert"],["Самое высокое животное на суше","Жираф"]],
+  "Мультики":[["Как зовут кота из Простоквашино?","Матроскин"],["Кто гоняется за зайцем в «Ну, погоди!»?","Волк"],["Как зовут снеговика из «Холодного сердца»?","Олаф"],["Кто дружит с Пятачком?","Винни-Пух"],["Кто поёт песенку про голубой вагон?","Крокодил Гена"]]}},
+ {base:200, themes:{
+  "Зимняя наука":[["При скольких градусах Цельсия замерзает чистая вода?","0"],["Сколько лучей обычно у снежинки?","6"],["Самый холодный материк","Антарктида","invert"],["Как называется самый короткий день в году?","День зимнего солнцестояния"],["Какая шкала начинается с абсолютного нуля?","Кельвина"]],
+  "Вокруг света":[["Какая страна считается родиной Санты из Лапландии?","Финляндия"],["В какой стране Новый год встречают летом у океана: в Австралии или Канаде?","В Австралии","swap"],["Сколько виноградин съедают испанцы под бой часов?","12"],["Российский город, считающийся родиной Деда Мороза","Великий Устюг"],["Какая страна традиционно дарит Лондону ёлку на Трафальгарскую площадь?","Норвегия"]],
+  "Музыка":[["Кто написал балет «Щелкунчик»?","Чайковский"],["Какая группа поёт песню Happy New Year?","ABBA"],["Сколько клавиш у стандартного фортепиано?","88","secret"],["Кто написал цикл концертов «Времена года» с частью «Зима»?","Вивальди"],["Сколько разных нот в гамме до мажор?","7"]],
+  "Еда мира":[["Из какой страны суши?","Из Японии"],["Главный ингредиент гуакамоле","Авокадо"],["Какой сыр кладут в классическую пиццу «Маргарита»?","Моцареллу"],["Немецкий рождественский кекс с сухофруктами","Штоллен","steal"],["Какую пряность получают из цветков крокуса?","Шафран"]],
+  "Техника":[["Какое сочетание клавиш копирует текст в Windows?","Ctrl+C"],["Сколько бит в одном байте?","8"],["Какая компания выпускает iPhone?","Apple"],["Кто получил патент на телефон в 1876 году?","Александр Белл"],["В каком году запустили первый искусственный спутник Земли?","1957","invert"]]}},
+ {base:300, themes:{
+  "Наши за год":[["ЗАМЕНИТЕ: кто из друзей чаще всех опаздывает?","…"],["ЗАМЕНИТЕ: чья фраза года?","…"],["ЗАМЕНИТЕ: кто куда ездил?","…","secret"],["ЗАМЕНИТЕ: самый странный подарок","…"],["ЗАМЕНИТЕ: главное событие года","…"]],
+  "Вспомни школу":[["Самая длинная река из двух: Нил или Волга?","Нил"],["Как называется отрезок из вершины треугольника, делящий угол пополам?","Биссектриса"],["Автор романа «Евгений Онегин»","Пушкин","steal"],["Химический символ серебра","Ag"],["В каком году отменили крепостное право в России?","1861"]],
+  "География":[["Столица Австралии","Канберра"],["Самое глубокое озеро в мире","Байкал"],["В какой стране находится Килиманджаро?","В Танзании","swap"],["Какая страна вторая в мире по площади после России?","Канада"],["Какой пролив разделяет Азию и Америку?","Берингов"]],
+  "История":[["Первый человек в космосе","Юрий Гагарин"],["В каком году Колумб достиг Америки?","1492"],["В каком году произошло Крещение Руси?","988"],["С какого года в России Новый год отмечают 1 января?","1700","secret"],["Какое из семи чудес древнего мира сохранилось до наших дней?","Пирамида Хеопса"]],
+  "Литература":[["Кто написал «Снежную королеву»?","Андерсен"],["Кто в сказке растаял, прыгнув через костёр?","Снегурочка"],["Кто написал «Ночь перед Рождеством»?","Гоголь"],["Кто написал пьесу-сказку «Двенадцать месяцев»?","Маршак"],["Как зовут скрягу из «Рождественской песни» Диккенса?","Скрудж","invert"]]}}
+];
+const FINAL = {"Сладости":["Греческий или турецкий десерт из слоёного теста, орехов и мёда","Пахлава"],"Космос":["Самая большая планета Солнечной системы","Юпитер"],"Музыка":["Сколько струн у скрипки?","4"]};
+const MODS = {secret:"Секретный вопрос: выберите, кому его отдать",invert:"Плюс на минус: верный ответ отнимает, неверный прибавляет",swap:"Обмен счётом",steal:"Отберите баллы у соперника",venom:"Отравленный вопрос: двойные плюс и минус",appeal:"Милость ведущего",blitz:"Сама приблизительность: отвечайте, пока ведущий не скажет «стоп»"};
+
+const app = document.getElementById('app');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const room = new URLSearchParams(location.search).get('room');
+let online = false, fb, db, notice = '';
+const showErr = m => app.insertAdjacentHTML('afterbegin', `<div class="rev"><p class="tag">Ошибка: ${esc(m)}</p></div>`);
+addEventListener('error', e => showErr(e.message));
+addEventListener('unhandledrejection', e => showErr(e.reason?.message || e.reason));
+if (FIREBASE.databaseURL) {
+  try {
+    const v = "https://www.gstatic.com/firebasejs/10.12.0/";
+    const load = Promise.all([import(v+"firebase-app.js"), import(v+"firebase-database.js")]);
+    const [a,d] = await Promise.race([load, new Promise((_,no) => setTimeout(() => no(new Error('сервер Google не отвечает (возможно, заблокирован)')), 8000))]);
+    fb = d; db = d.getDatabase(a.initializeApp(FIREBASE)); online = true;
+  } catch (e) {
+    notice = `<div class="rev"><p class="tag">Телефоны не подключились: ${esc(e.message)}</p><p>Пока игра работает на одном компьютере, игроки жмут клавиши 1, 2, 3.</p></div>`;
+  }
+}
+const R = (code,p) => fb.ref(db, `rooms/${code}/${p}`);
+const btn = (act,text,arg='',cls='') => `<button class="${cls}" data-a="${act}" data-v="${esc(arg)}">${esc(text)}</button>`;
+
+// ---------- редактор вопросов (сохраняется в браузере ведущего) ----------
+const QKEY = 'svoyak_questions';
+const toDraft = () => ({
+  rounds: ROUNDS.map(r => ({base:r.base, themes:Object.entries(r.themes).map(([name,qs]) => ({name, qs:qs.map(q => [q[0], q[1], q[2] || '', q[3] || ''])}))})),
+  final: Object.entries(FINAL).map(([name,[q,a]]) => ({name,q,a}))
+});
+const unique = (obj, name, n) => {
+  let base = name.trim() || 'Тема ' + n;
+  if (/^\d+$/.test(base)) base += '\u200b'; // чтобы тема-число не меняла порядок
+  let key = base, i = 2;
+  while (Object.hasOwn(obj, key)) key = `${base} (${i++})`;
+  return key;
+};
+function applyDraft(d){
+  const rounds = d.rounds.map(r => { const themes = {}; r.themes.forEach((t,i) => {
+    if (t.qs.length !== 5) throw new Error('в теме должно быть 5 вопросов');
+    themes[unique(themes, t.name, i+1)] = t.qs.map(q => [String(q[0]), String(q[1]), q[2] || '', String(q[3] || '').startsWith('data:image/') ? q[3] : '']); });
+    if (!r.themes.length) throw new Error('в раунде нет тем');
+    return themes; });
+  const final = {}; d.final.forEach((f,i) => final[unique(final, f.name, i+1)] = [String(f.q), String(f.a)]);
+  if (rounds.length !== ROUNDS.length || !d.final.length) throw new Error('не хватает раундов или финала');
+  rounds.forEach((t,i) => ROUNDS[i].themes = t);
+  Object.keys(FINAL).forEach(k => delete FINAL[k]); Object.assign(FINAL, final);
+}
+try { const saved = localStorage.getItem(QKEY); if (saved) applyDraft(JSON.parse(saved)); }
+catch (e) { notice += `<div class="rev"><p class="tag">Сохранённые вопросы не прочитались: ${esc(e.message)}</p></div>`; }
+
+function openEditor(){
+  let d = toDraft();
+  const ed = document.getElementById('editor');
+  const mods = {secret:'Секретный', invert:'Плюс на минус', swap:'Обмен счётом', steal:'Отъём баллов', venom:'Отравленный вопрос', appeal:'Милость ведущего', blitz:'Сама приблизительность'};
+  const field = (k, v, hint) => `<input data-k="${k}" value="${esc(v)}" placeholder="${hint}" aria-label="${hint}">`;
+  const b = (act, text, arg='', cls='alt') => `<button class="${cls} sm" data-e="${act}" data-v="${arg}">${text}</button>`;
+  const draw = () => {
+    ed.innerHTML = `<h1>Редактор вопросов</h1>` + d.rounds.map((r,ri) => `<h2>Раунд ${ri+1}</h2>` + r.themes.map((t,ti) =>
+      `<details class="rev" data-id="${ri}-${ti}"><summary>${esc(t.name || 'Без названия')}</summary>${field(`n-${ri}-${ti}`, t.name, 'Название темы')}
+      ${t.qs.map((q,qi) => `<div class="qe"><b class="tag">${r.base*(qi+1)}</b>${field(`q-${ri}-${ti}-${qi}-0`, q[0], 'Вопрос')}${field(`q-${ri}-${ti}-${qi}-1`, q[1], 'Ответ')}
+      <div>${q[3] ? `<img class="thumb" src="${esc(q[3])}" alt="">${b('delimg','Убрать фото',`${ri}-${ti}-${qi}`,'no')}` : ''}<label class="tag">📷 Фото вместо вопроса: <input type="file" accept="image/*" data-img="${ri}-${ti}-${qi}"></label></div>
+      <fieldset data-m="q-${ri}-${ti}-${qi}"><legend>🎲 Модификаторы</legend>${Object.entries(mods).map(([k,v]) => `<label><input type="checkbox" value="${k}" ${String(q[2]).split(',').includes(k)?'checked':''}> ${v}</label>`).join('')}</fieldset></div>`).join('')}
+      ${b('del','Удалить тему',`${ri}-${ti}`,'no')}</details>`).join('') + b('add','Добавить тему',ri)).join('') +
+      `<h2>Финал</h2>` + d.final.map((f,i) => `<div class="rev">${field(`f-${i}-name`, f.name, 'Тема')}${field(`f-${i}-q`, f.q, 'Вопрос')}${field(`f-${i}-a`, f.a, 'Ответ')}${b('delf','Удалить',i,'no')}</div>`).join('') + b('addf','Добавить тему финала') +
+      `<p>${b('save','Сохранить','','')}${b('cancel','Выйти без сохранения')}</p>
+      <p>${b('export','Скачать копию')}<label class="tag">Загрузить копию: <input type="file" id="imp" accept=".json"></label></p>
+      <p>${b('default','Вернуть вопросы из файла','','no')}</p>`;
+  };
+  const collect = () => ed.querySelectorAll('[data-k]').forEach(el => {
+    const [type,a,c,e,f] = el.dataset.k.split('-');
+    if (type === 'n') d.rounds[a].themes[c].name = el.value;
+    else if (type === 'q') d.rounds[a].themes[c].qs[e][f] = el.value;
+    else d.final[a][c] = el.value;
+  }) || ed.querySelectorAll('[data-m]').forEach(el => {
+    const [,a,c,e] = el.dataset.m.split('-');
+    d.rounds[a].themes[c].qs[e][2] = [...el.querySelectorAll('input:checked')].map(i => i.value).join(',');
+  });
+  const redraw = openId => {
+    const open = [...ed.querySelectorAll('details[open]')].map(x => x.dataset.id);
+    draw();
+    ed.querySelectorAll('details').forEach(x => x.open = open.includes(x.dataset.id) || x.dataset.id === openId);
+  };
+  const exit = () => { ed.innerHTML = ''; ed.onclick = ed.onchange = null; app.hidden = false; };
+  ed.onclick = e => {
+    const el = e.target.closest('[data-e]'); if (!el) return;
+    const act = el.dataset.e, v = el.dataset.v; collect();
+    if (act === 'add') { d.rounds[v].themes.push({name:'', qs:Array.from({length:5}, () => ['','',''])}); redraw(`${v}-${d.rounds[v].themes.length-1}`); }
+    else if (act === 'del') { const [ri,ti] = v.split('-'); if (d.rounds[ri].themes.length > 1 && confirm('Удалить тему?')) { d.rounds[ri].themes.splice(ti,1); draw(); } }
+    else if (act === 'delimg') { const [ri,ti,qi] = v.split('-'); d.rounds[ri].themes[ti].qs[qi][3] = ''; redraw(); }
+    else if (act === 'addf') { d.final.push({name:'',q:'',a:''}); redraw(); }
+    else if (act === 'delf') { if (d.final.length > 1) { d.final.splice(v,1); redraw(); } }
+    else if (act === 'save') {
+      const empty = d.rounds.some(r => r.themes.some(t => t.qs.some(q => (!q[0].trim() && !q[3]) || !q[1].trim()))) || d.final.some(f => !f.q.trim() || !f.a.trim());
+      if (empty && !confirm('Есть пустые вопросы или ответы. Всё равно сохранить?')) return;
+      try { applyDraft(d); localStorage.setItem(QKEY, JSON.stringify(toDraft())); exit(); alert('Вопросы сохранены'); }
+      catch (err) { alert(err.name === 'QuotaExceededError' ? 'Не хватает места в браузере: уберите часть фото и сохраните ещё раз.' : 'Не удалось сохранить: ' + err.message); }
+    }
+    else if (act === 'cancel') { if (confirm('Выйти без сохранения?')) exit(); }
+    else if (act === 'default') { if (confirm('Стереть ваши правки и вернуть вопросы из файла?')) { localStorage.removeItem(QKEY); location.reload(); } }
+    else if (act === 'export') {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(d,null,1)], {type:'application/json'}));
+      link.download = 'voprosy.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+  };
+  ed.onchange = async e => {
+    const at = e.target.dataset.img;
+    if (at && e.target.files[0]) {
+      try { // уменьшаем фото, чтобы оно поместилось в память браузера
+        const pic = new Image(), url = URL.createObjectURL(e.target.files[0]);
+        pic.src = url; await pic.decode();
+        const k = Math.min(1, 1000 / Math.max(pic.width, pic.height)), c = document.createElement('canvas');
+        c.width = Math.round(pic.width * k); c.height = Math.round(pic.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const [ri,ti,qi] = at.split('-'); collect(); d.rounds[ri].themes[ti].qs[qi][3] = c.toDataURL('image/jpeg', .75); redraw();
+      } catch { alert('Не получилось открыть фото. Попробуйте JPG или PNG.'); }
+      return;
+    }
+    if (e.target.id !== 'imp' || !e.target.files[0]) return;
+    try {
+      const next = JSON.parse(await e.target.files[0].text()), before = toDraft();
+      applyDraft(next); d = toDraft(); applyDraft(before); draw();
+      alert('Копия загружена. Нажмите «Сохранить».');
+    } catch (err) { alert('Файл не подошёл: ' + err.message); }
+  };
+  app.hidden = true; draw(); scrollTo(0,0);
+}
+
+room && online ? player() : host();
+
+// ---------- телефон игрока ----------
+function player(){
+  const id = localStorage.pid || (localStorage.pid = 'p'+Math.random().toString(36).slice(2,9));
+  app.innerHTML = `<h1>Новогодний свояк</h1><input id="nm" placeholder="Ваше имя" maxlength="14"><button id="join">Войти в игру</button>`;
+  document.getElementById('join').onclick = async () => {
+    const name = document.getElementById('nm').value.trim(); if(!name) return;
+    await fb.set(R(room,'players/'+id), name);
+    app.innerHTML = `<h2>${esc(name)}</h2><button id="buzz" disabled>ЖМИ!</button><p id="st"></p>`;
+    const b = document.getElementById('buzz');
+    b.onclick = () => fb.runTransaction(R(room,'buzz'), c => {
+      if (c === null) return null;
+      if (!c.open || c.winner || c.blocked?.[id]) return;
+      return {...c, winner:id};
+    }, {applyLocally:false});
+    fb.onValue(R(room,'buzz'), s => {
+      const z = s.val() || {};
+      b.disabled = !z.open || !!z.winner || !!z.blocked?.[id];
+      document.getElementById('st').textContent = z.winner === id ? 'Вы первый, отвечайте!' : z.winner ? 'Кто-то успел раньше' : z.open ? 'Жмите!' : 'Ждём вопрос';
+    });
+  };
+}
+
+// ---------- табло ведущего ----------
+function host(){
+  let S = JSON.parse(localStorage.svoyak || 'null') || {code:String(1000+Math.random()*9000|0), players:[], round:-1, used:{}, q:null, final:null};
+  let buzz = {};
+  const save = () => { localStorage.svoyak = JSON.stringify(S); render(); };
+  const setBuzz = v => { buzz = v; online ? fb.set(R(S.code,'buzz'), v) : render(); };
+  const who = id => S.players.find(p => p.id === id);
+  if (online) {
+    fb.onValue(R(S.code,'players'), s => {
+      Object.entries(s.val() || {}).forEach(([id,name]) => { if(!who(id)) S.players.push({id,name,score:0}); });
+      save();
+    });
+    fb.onValue(R(S.code,'buzz'), s => { buzz = s.val() || {}; render(); });
+  }
+  const current = () => Object.values(ROUNDS[S.round].themes)[S.q.t][S.q.i];
+  const value = () => ROUNDS[S.round].base * (S.q.i+1);
+  const mods = () => String(current()[2] || '').split(',').filter(Boolean);
+  const has = m => mods().includes(m);
+  const isBonus = m => m === 'swap' || m === 'steal';
+  const onlyBonus = () => mods().length > 0 && mods().every(isBonus);
+  const stake = () => value() * (has('venom') ? 2 : 1);
+  const points = ok => stake() * (ok ? 1 : -1) * (has('invert') ? -1 : 1);
+  const bonusDone = m => { (S.q.done ||= {})[m] = true; S.q.bonusBy = S.turn; if (onlyBonus() && mods().every(x => S.q.done[x])) close(); else autoOpen(); };
+  // кнопки игроков открываются сами; ждут только бонус и секретный вопрос
+  const autoOpen = () => setBuzz({open: !has('secret') && !mods().some(x => isBonus(x) && !S.q.done?.[x])});
+
+  function render(){
+    const scores = `<div id="scores">${S.players.map(p => `<div class="${p.id === S.turn ? 'turn' : ''}">${esc(p.name)}${p.id === S.turn ? ' · выбирает' : ''}<b>${p.score}</b>${btn('adj','−100',p.id+':-100','alt')}${btn('adj','+100',p.id+':100','alt')}${S.round >= 0 && !S.q && !S.final && p.id !== S.turn ? btn('turn','Дать ход',p.id,'alt sm') : ''}</div>`).join('')}</div>`;
+    let h = '';
+    if (S.round < 0) {
+      const link = location.href.split('?')[0] + '?room=' + S.code;
+      h = `<h1>Новогодний свояк</h1>${online ? `<p>Пусть друзья откроют ссылку выше. Когда они войдут, их имена появятся здесь.</p>` : `<input id="nm" placeholder="Имя игрока">${btn('add','Добавить игрока')}`}${scores}${S.players.length ? `<p>Кто начинает?<br>${S.players.map(p => btn('turn', p.name, p.id, 'alt' + (p.id === S.turn ? ' on' : ''))).join('')}</p>` : ''}<p>${btn('start','Начать игру')}${btn('edit','Редактор вопросов','','alt')}${btn('newroom','Новая комната','','alt sm')}</p>`;
+    } else if (S.podium) {
+      const sorted = [...S.players].sort((a,b) => b.score - a.score);
+      const place = p => 1 + sorted.filter(x => x.score > p.score).length;
+      h = `<h1>Итоги игры</h1><div id="podium">${[1,0,2].map(i => sorted[i] ? `<div class="step s${i+1}"><b>${esc(sorted[i].name)}</b><span>${sorted[i].score}</span><div>${['🥇','🥈','🥉'][place(sorted[i])-1] || ''}<br>${place(sorted[i])} место</div></div>` : '').join('')}</div>
+        ${sorted.slice(3).map(p => `<p>${place(p)} место: ${esc(p.name)}, ${p.score}</p>`).join('')}<p>${btn('finish','Завершение игры')}</p>`;
+    } else if (S.final) {
+      const f = S.final, left = Object.keys(FINAL).filter(k => !f.out.includes(k));
+      if (left.length > 1) h = `<h1>Финал</h1><p>Убирайте темы по очереди</p>${left.map(k => btn('drop',k,k)).join('')}`;
+      else h = `<h1>${esc(left[0])}</h1><p>Введите ставки (можно прикрыть экран), ответы игроки пишут на бумаге</p>
+        ${S.players.map(p => `<p>${esc(p.name)} <input type="password" id="bet-${p.id}" value="${f.bets[p.id] ?? ''}" placeholder="ставка" ${f.done[p.id]?'disabled':''}>${f.show && !f.done[p.id] ? btn('fin','Верно',p.id+':1')+btn('fin','Неверно',p.id+':-1','no') : ''}</p>`).join('')}
+        ${f.show ? `<h2>${esc(FINAL[left[0]][0])}</h2><details><summary>Ответ (только для ведущего)</summary><p class="tag">${esc(FINAL[left[0]][1])}</p></details>` : btn('show','Принять ставки и показать вопрос')}`;
+      if (f.show && Object.keys(f.bets).every(id => f.done[id])) h += `<p>${btn('podium','Подведение итогов')}</p>`;
+      h += scores;
+    } else if (S.q) {
+      const [text,answer] = current(), m = mods(), todo = m.find(x => isBonus(x) && !S.q.done?.[x]), w = who(S.q.only || buzz.winner);
+      const pick = (act, list) => list.map(p => btn(act,p.name,p.id)).join('');
+      h = `<section id="q"><p class="tag">${value()}${m.map(x => '<br>' + esc(MODS[x] || x)).join('')}</p>`;
+      if (todo) {
+        const by = who(S.q.bonusBy);
+        h += `<h2>${esc(MODS[todo])}</h2>` + (by ? `<p>${esc(by.name)} выбирает соперника:</p>${pick(todo, S.players.filter(p => p !== by))}` : `<p>Кто получает бонус?</p>${pick('bonus', S.players)}`);
+      } else if (has('secret') && !S.q.only) h += `<p>Кому отдать вопрос?</p>${S.players.map(p => p.id === S.turn ? `<button class="alt on" disabled>${esc(p.name)} (выбирал)</button>` : btn('give',p.name,p.id)).join('')}`;
+      else {
+        h += `${current()[3] ? `<img class="photo" src="${esc(current()[3])}" alt="Фото-вопрос">` : ''}<h2>${esc(text)}</h2><details><summary>Ответ (только для ведущего)</summary>${esc(answer)}</details>
+          <p>${w ? `Отвечает <b class="tag">${esc(w.name)}</b>` : buzz.open ? 'Кнопки открыты' : btn('open','Открыть кнопки')}</p>
+          ${w ? btn('yes','Верно') + btn('no', has('blitz') ? 'Стоп, неверно' : 'Неверно','','no') : ''}`;
+        if (has('appeal')) h += `<div class="rev"><p class="tag">Милость ведущего</p>` + (S.q.appealed ? `<p>${esc(S.q.appealed)}</p>` :
+          `<input id="amt" type="number" step="50" placeholder="Сколько баллов" value="${esc(S.q.amount || '')}"><p>Кому начислить: ${pick('mercy', S.players)}</p>`) + `</div>`;
+      }
+      h += `<p>${btn('close','Закрыть вопрос','','alt')}</p></section>${scores}`;
+    } else {
+      const r = ROUNDS[S.round];
+      const rv = S.review ? reviewHTML() : S.last ? `<p>${btn('fixlast','Исправить итог последнего вопроса','','alt sm')}</p>` : '';
+      h = rv + `<h1>Раунд ${S.round+1}</h1><div id="board">${Object.entries(r.themes).map(([name,qs],t) => `<div>${esc(name)}</div>` + qs.map((_,i) => `<button class="num" data-a="pick" data-v="${t}:${i}" ${S.used[`${S.round}-${t}-${i}`]?'disabled':''}>${r.base*(i+1)}</button>`).join('')).join('')}</div>${scores}
+        <p>${btn('next', S.round < ROUNDS.length-1 ? 'Следующий раунд' : 'К финалу')}</p>`;
+    }
+    const link = location.href.split(/[?#]/)[0] + '?room=' + S.code;
+    const bar = online && S.round < 0 ? `<div class="rev"><p>Ссылка для игроков (комната ${esc(S.code)}):</p><p class="tag" style="word-break:break-all"><a href="${esc(link)}" style="color:var(--mand)">${esc(link)}</a></p><p>${btn('copy','Скопировать ссылку','','sm')}</p></div>` : notice;
+    app.innerHTML = bar + h;
+  }
+
+  const close = () => { S.q = null; setBuzz({open:false}); };
+  const snap = () => ({text: current()[0].slice(0,70) || 'Фото-вопрос', v: stake(), inv: has('invert'), log: S.q.log || {}, before: S.q.before});
+  const openReview = d => { S.review = {d, sel: Object.fromEntries(S.players.map(p => [p.id, d.log[p.id]?.r || 'none']))}; };
+  const reviewHTML = () => {
+    const {d,sel} = S.review, opts = [['yes','Верно'],['no','Неверно'],['none','Не отвечал','alt']];
+    return `<div class="rev"><h2>Итог вопроса</h2><p class="tag">${esc(d.text)}</p>` + S.players.map(p =>
+      `<p><span class="nm">${esc(p.name)}</span>${opts.map(([k,t,c]) => btn('rev',t,p.id+':'+k,(c||(k==='no'?'no':''))+' sm'+(sel[p.id]===k?' on':''))).join('')}</p>`).join('') +
+      `<p>${btn('ok','Готово')}</p></div>`;
+  };
+  const A = {
+    add(){ const n = document.getElementById('nm').value.trim(); if(n) S.players.push({id:'p'+Date.now(), name:n, score:0}); },
+    start(){ if (!S.players.length) return; if (!who(S.turn)) { alert('Выберите, кто начинает игру'); return; } S.round = 0; },
+    turn(id){ S.turn = id; },
+    adj(v){ const [id,n] = v.split(':'); who(id).score += +n; },
+    pick(v){ const [t,i] = v.split(':').map(Number); S.used[`${S.round}-${t}-${i}`] = 1; S.q = {t,i,log:{}, before:S.turn, bonusBy:S.turn}; S.last = null; autoOpen(); },
+    open(){ setBuzz({...buzz, open:true}); },
+    give(id){ S.q.only = id; },
+    yes(){ const w = who(S.q.only || buzz.winner), d = points(true); w.score += d; (S.q.log ||= {})[w.id] = {r:'yes', d}; S.turn = w.id; S.last = snap(); close(); },
+    no(){ const w = who(S.q.only || buzz.winner), d = points(false); w.score += d; (S.q.log ||= {})[w.id] = {r:'no', d};
+      if (S.q.only) { S.last = snap(); close(); } else setBuzz({open:true, blocked:{...buzz.blocked, [w.id]:true}}); },
+    bonus(id){ S.q.bonusBy = id; },
+    swap(id){ const a = who(S.q.bonusBy), b = who(id); [a.score,b.score] = [b.score,a.score]; bonusDone('swap'); },
+    steal(id){ const n = value(); who(id).score -= n; who(S.q.bonusBy).score += n; bonusDone('steal'); },
+    mercy(id){ const n = Math.round(+S.q.amount || 0); if (!n) { alert('Впишите число баллов'); return; }
+      const p = who(id); p.score += n; S.q.appealed = `${p.name}: ${n > 0 ? '+' : ''}${n}`; },
+    close(){ if (onlyBonus()) return close(); const d = snap(); close(); openReview(d); },
+    copy(){ navigator.clipboard?.writeText(location.href.split(/[?#]/)[0] + '?room=' + S.code); },
+    rev(v){ const [id,val] = v.split(':'); S.review.sel[id] = val; },
+    ok(){ const {d,sel} = S.review; d.log ||= {};
+      S.players.forEach(p => { const x = sel[p.id], inv = d.inv,
+        want = x==='yes' ? (inv ? -d.v : d.v) : x==='no' ? (inv ? d.v : -d.v) : 0, had = d.log[p.id]?.d || 0;
+        p.score += want - had; if (x==='none') delete d.log[p.id]; else d.log[p.id] = {r:x, d:want}; });
+      const right = S.players.find(p => sel[p.id] === 'yes'); S.turn = right ? right.id : d.before || S.turn;
+      S.last = d; S.review = null; },
+    fixlast(){ openReview(S.last); },
+    next(){ if (S.round < ROUNDS.length-1) S.round++; else S.final = {out:[], bets:{}, done:{}}; },
+    drop(k){ S.final.out.push(k); },
+    show(){ S.players.forEach(p => { const n = Math.floor(+document.getElementById('bet-'+p.id).value) || 1; S.final.bets[p.id] = Math.min(Math.max(n,1), Math.max(p.score,100)); }); S.final.show = true; },
+    fin(v){ const [id,sign] = v.split(':'); who(id).score += sign * S.final.bets[id]; S.final.done[id] = true; },
+    reset(){ if (!confirm('Начать заново? Счёт обнулится, игроки и комната останутся.')) return;
+      S = {code:S.code, players:S.players.map(p => ({...p, score:0})), round:-1, used:{}, q:null, final:null}; setBuzz({open:false}); },
+    edit(){ openEditor(); return 'stop'; },
+    podium(){ S.podium = true; },
+    finish(){ S = {code:S.code, players:S.players.map(p => ({...p, score:0})), round:-1, used:{}, q:null, final:null}; setBuzz({open:false}); },
+    newroom(){ if (!confirm('Удалить игроков и создать новую комнату?')) return; localStorage.removeItem('svoyak'); location.reload(); return 'stop'; }
+  };
+  app.addEventListener('input', e => { if (e.target.id === 'amt' && S.q) S.q.amount = e.target.value; });
+  app.addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if(!b) return;
+    if (A[b.dataset.a](b.dataset.v) !== 'stop') save();
+  });
+  if (!online) addEventListener('keydown', e => {
+    const p = S.players[+e.key-1];
+    if (p && S.q && buzz.open && !buzz.winner && !buzz.blocked?.[p.id] && e.target.tagName !== 'INPUT') setBuzz({...buzz, winner:p.id});
+  });
+  const rb = document.createElement('button');
+  rb.className = 'alt sm'; rb.textContent = 'Начать заново';
+  rb.onclick = () => { A.reset(); save(); };
+  document.getElementById('tools').prepend(rb);
+  render();
+}
+</script>
+<script>
+(() => {
+  const box = document.getElementById('fs'), root = document.documentElement;
+  if (!root.requestFullscreen) { document.getElementById('fsl').style.display = 'none'; return; }
+  box.onchange = () => (box.checked ? root.requestFullscreen() : document.exitFullscreen()).catch(() => { box.checked = !!document.fullscreenElement; });
+  document.addEventListener('fullscreenchange', () => box.checked = !!document.fullscreenElement);
+})();
+</script>
+<script>
+// Снег: падает, оседает на блоках и кнопках, а по сугробу можно провести и скатать снежок.
+// Настройки: MAX_PILE — высота сугроба, FLAKES — сколько снежинок одновременно, ENABLED — выключатель.
+(() => {
+  const ENABLED = true, SETTLE = false, MAX_PILE = 7, FLAKES = 90, STEP = 3; // SETTLE=true: снег оседает и его можно скатать
+  if (!ENABLED || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const cv = document.createElement('canvas');
+  cv.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2';
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  let W, H;
+  const fit = () => { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+  fit(); addEventListener('resize', fit);
+
+  const SEL = '#board > div,.num,#scores > div,#q,button:not(#buzz),input';
+  const piles = new Map(), flakes = [];
+  let surfaces = [], ball = null, px = -999, py = -999, lastMove = 0, frame = 0;
+
+  const getPile = (key, w) => {
+    let p = piles.get(key);
+    if (!p) piles.set(key, p = { h: new Float32Array(Math.ceil(w / STEP)), seen: 0 });
+    p.seen = performance.now();
+    return p;
+  };
+  const addSnow = (h, c, a) => {
+    for (let k = 0; k < 5; k++) {
+      const l = h[c - 1] ?? 99, r = h[c + 1] ?? 99;
+      if (h[c] > l + 1.5 && l <= r) c--; else if (h[c] > r + 1.5) c++; else break;
+    }
+    if (c < 0 || c >= h.length) return;
+    h[c] = Math.min(h[c] + a, MAX_PILE);
+    if (h[c - 1] !== undefined) h[c - 1] = Math.min(h[c - 1] + a * .5, MAX_PILE);
+    if (h[c + 1] !== undefined) h[c + 1] = Math.min(h[c + 1] + a * .5, MAX_PILE);
+  };
+  const scan = () => {
+    surfaces = [];
+    if (!SETTLE) return;
+    document.querySelectorAll(SEL).forEach(e => {
+      const r = e.getBoundingClientRect();
+      if (r.width < 20 || r.bottom < 0 || r.top > H || r.top < 12) return;
+      const key = Math.round(r.left) + ':' + Math.round(r.top + scrollY) + ':' + Math.round(r.width);
+      surfaces.push({ x: r.left, y: r.top, w: r.width, h: getPile(key, r.width).h });
+    });
+  };
+  const sweep = () => {
+    let got = 0;
+    for (const s of surfaces) for (let i = 0; i < s.h.length; i++) {
+      const cx = s.x + i * STEP;
+      if (Math.abs(cx - px) < 32 && py < s.y + 16 && py > s.y - s.h[i] - 36 && s.h[i] > 0) { got += s.h[i]; s.h[i] = 0; }
+    }
+    if (got > 0) {
+      if (!ball) ball = { x: px, y: py, size: 0, hold: true, vy: 0 };
+      if (ball.hold) ball.size += got;
+    }
+  };
+  const release = () => { if (ball && ball.hold) { ball.hold = false; ball.vy = 0; if (ball.size < 6) ball = null; } };
+  addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; lastMove = performance.now(); sweep(); }, { passive: true });
+  addEventListener('pointerup', release); addEventListener('pointercancel', release);
+  document.addEventListener('pointerleave', release);
+
+  const radius = b => Math.min(3 + Math.sqrt(b.size) * 1.5, 26);
+
+  const tick = t => {
+    requestAnimationFrame(tick);
+    if (document.hidden) return;
+    if (frame++ % 3 === 0) scan();
+    ctx.clearRect(0, 0, W, H);
+    if (flakes.length < FLAKES && Math.random() < .5) flakes.push({ x: Math.random() * W, y: -5, r: 1 + Math.random() * 2, ph: Math.random() * 6 });
+    ctx.fillStyle = 'rgba(244,248,255,.85)';
+    for (let i = flakes.length - 1; i >= 0; i--) {
+      const f = flakes[i], oy = f.y;
+      f.y += .6 + f.r * .35; f.x += Math.sin(t / 900 + f.ph) * .35;
+      let landed = false;
+      for (const s of surfaces) {
+        if (f.x < s.x || f.x >= s.x + s.w) continue;
+        const c = ((f.x - s.x) / STEP) | 0, top = s.y - (s.h[c] || 0);
+        if (oy <= top && f.y >= top) { addSnow(s.h, c, f.r * .45); landed = true; break; }
+      }
+      if (landed || f.y > H + 5) { flakes.splice(i, 1); continue; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.3); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(244,248,255,.94)';
+    for (const s of surfaces) {
+      const h = s.h; let any = false;
+      for (let i = 0; i < h.length; i++) if (h[i] > .2) { any = true; break; }
+      if (!any) continue;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y + 1);
+      for (let i = 0; i < h.length; i++) {
+        const v = ((h[i - 1] ?? h[i]) + h[i] + (h[i + 1] ?? h[i])) / 3;
+        ctx.lineTo(s.x + i * STEP, s.y + 1 - v);
+      }
+      ctx.lineTo(s.x + s.w, s.y + 1); ctx.closePath(); ctx.fill();
+    }
+    if (ball) {
+      const r = radius(ball);
+      if (ball.hold) {
+        ball.x += (px - ball.x) * .25; ball.y += (py - ball.y) * .25;
+        if (performance.now() - lastMove > 350) release();
+      } else {
+        const oy = ball.y + r; ball.vy += .5; ball.y += ball.vy;
+        for (const s of surfaces) {
+          if (ball.x < s.x || ball.x >= s.x + s.w) continue;
+          const c = ((ball.x - s.x) / STEP) | 0, top = s.y - (s.h[c] || 0);
+          if (oy <= top && ball.y + r >= top) {
+            for (let k = 0; k < Math.min(ball.size, 40); k++) addSnow(s.h, c + ((Math.random() * 16 - 8) | 0), .8);
+            ball = null; break;
+          }
+        }
+        if (ball && ball.y > H + 40) ball = null;
+      }
+      if (ball) {
+        const g = ctx.createRadialGradient(ball.x - r * .3, ball.y - r * .3, r * .1, ball.x, ball.y, r);
+        g.addColorStop(0, '#fff'); g.addColorStop(1, '#c9d8ee');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ball.x, ball.y, r, 0, 6.3); ctx.fill();
+      }
+    }
+    if (frame % 600 === 0) for (const [k, p] of piles) if (performance.now() - p.seen > 10000) piles.delete(k);
+  };
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
